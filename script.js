@@ -1,5 +1,5 @@
 // ===== 스테이지 설정 (여기 숫자만 바꿔서 전체 난이도 조절) =====
-const MAX_STAGE = 160;         // 화요일마다 20스테이지씩 늘어남 (EXPANSION.md 참고)
+const MAX_STAGE = 180;         // 화요일마다 20스테이지씩 늘어남 (EXPANSION.md 참고)
 const ANIMALS = ["🐶", "🐱", "🐰", "🐻", "🐼", "🦊", "🐸"];
 const POINT_PER_BLOCK = 10;     // 블록 1개당 점수
 
@@ -102,8 +102,12 @@ const OBSTACLE_RULES = {
   // - monkey  원숭이 도둑: MONKEY_EVERY번 이동마다 블록 두 개를 몰래 바꿈 (개수 = 한 번에 바꾸는 쌍 수, 부술 필요 없음)
   fog:     { start: 141, base: 4, every: 2, max: 12, name: "Fog" },
   monkey:  { start: 151, base: 1, every: 10, max: 2, name: "Monkey Thief", goal: false },
+  // - totem   토템: 동물 하나가 새겨진 고정 칸. 바로 옆에서 "같은 동물"이 터져야만 부서짐 (폭발로는 안 부서짐)
+  // - chameleon 카멜레온: 이동이 끝날 때마다 다른 동물로 바뀌는 블록 (개수 = 판 위 카멜레온 수, 부술 필요 없음)
+  totem:   { start: 161, base: 2, every: 3, max: 6, name: "Totem" },
+  chameleon: { start: 171, base: 2, every: 5, max: 4, name: "Chameleon", goal: false },
 };
-const OB_TYPES = ["shell", "vine", "rock", "moss", "mud", "coconut", "egg", "river", "fog", "monkey"];
+const OB_TYPES = ["shell", "vine", "rock", "moss", "mud", "coconut", "egg", "river", "fog", "monkey", "totem", "chameleon"];
 const SHELL_LAYERS_EVERY = 20;  // 껍질 최대 겹 수: 5~24스테이지 1겹, 25~44 2겹, 45~ 3겹
 const ROCK_HP = 2;
 const MOSS_MAX = 12;            // 이끼가 이 개수 이상이면 더 안 번짐
@@ -113,6 +117,7 @@ const COCONUT_WARNING = 3;      // 이 이하로 남으면 빨갛게 깜빡임
 const EGG_ON_BOARD = 2;         // 판 위에 한 번에 있을 수 있는 알 수 (모으면 위에서 새로 떨어짐)
 const EGG_CHANCE = 0.12;        // 새 블록이 알이 될 확률 (아직 모을 알이 남았을 때)
 const MONKEY_EVERY = 4;         // 원숭이가 이 이동 수마다 블록을 바꿈
+const CHAMELEON_CHANCE = 0.1;   // 카멜레온이 모자랄 때 새 블록이 카멜레온이 될 확률
 
 // ===== 소리 / 효과 설정 =====
 // 1) 소리 크기: 슬라이더 처음 위치 (0~100). 음악과 효과음을 따로 조절
@@ -136,7 +141,8 @@ const SETTINGS_KEY = "animal-match3-settings";
 let stage = null;       // 지금 스테이지 정보 (getStage 결과)
 // board[row][col] = null(빈칸/구멍) 또는
 //   동물 블록 { a: 동물 번호, clock, special, shell: 껍질 겹 수, vine: 덩굴 }
-//   막힌 칸   { ob: "rock", hp } / { ob: "moss" }
+//   막힌 칸   { ob: "rock", hp } / { ob: "moss" } / { ob: "totem", a: 동물 번호 }
+//   카멜레온   동물 블록 + cham: true
 let board = [];
 let holes = [];         // holes[row][col] = true면 판에 없는 칸 (판 모양)
 let mud = [];           // mud[row][col] = true면 진흙 웅덩이 (블록이 움직여도 칸에 남음)
@@ -192,7 +198,7 @@ const gameEl = document.querySelector(".game");
 // 동물별 파티클 색과 블록 바탕색 (ANIMALS 순서와 같음)
 const COLORS = ["#c8a27a", "#ffb74d", "#f8bbd0", "#8d6e63", "#90a4ae", "#ff7043", "#81c784"];
 const TILE_COLORS = ["#f3d9b1", "#ffd59e", "#fbd3e0", "#e0c2a2", "#dfe6ea", "#ffc4a3", "#cfe8b8"];
-const OB_COLORS = { shell: "#6aa84f", vine: "#4a7c2a", rock: "#8a8276", moss: "#7cb342", mud: "#8d5a2b", coconut: "#6d4c2f", egg: "#fff3c4", river: "#4fc3f7", fog: "#cfd8dc", monkey: "#a1887f" };
+const OB_COLORS = { shell: "#6aa84f", vine: "#4a7c2a", rock: "#8a8276", moss: "#7cb342", mud: "#8d5a2b", coconut: "#6d4c2f", egg: "#fff3c4", river: "#4fc3f7", fog: "#cfd8dc", monkey: "#a1887f", totem: "#a0522d", chameleon: "#66bb6a" };
 
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 const randomAnimal = () => Math.floor(Math.random() * stage.animals);
@@ -932,7 +938,7 @@ function setStatus(text, type) {
 
 // 남은 장애물 개수
 function countObstacles() {
-  const count = { shell: 0, vine: 0, rock: 0, moss: 0, mud: 0, coconut: 0, river: 0, fog: 0, monkey: 0 };
+  const count = { shell: 0, vine: 0, rock: 0, moss: 0, mud: 0, coconut: 0, river: 0, fog: 0, monkey: 0, totem: 0, chameleon: 0 };
   // 알은 판 위 개수가 아니라 "아직 못 모은 알" 수
   count.egg = Math.max(0, (stage.obstacles.egg || 0) - eggsCollected);
   board.forEach((row, r) => row.forEach((b, c) => {
@@ -1095,6 +1101,8 @@ function placeObstacles() {
       else if (t === "moss") board[r][c] = { ob: "moss" };
       else if (t === "mud") mud[r][c] = true;
       else if (t === "fog") board[r][c].fog = true;
+      else if (t === "totem") board[r][c] = { ob: "totem", a: randomAnimal() };
+      else if (t === "chameleon") board[r][c].cham = true;
       else board[r][c].fuse = COCONUT_FUSE;
     }
   });
@@ -1124,8 +1132,14 @@ function newBlock() {
   if (eggsSpawned < eggs && eggsSpawned - eggsCollected < EGG_ON_BOARD && Math.random() < EGG_CHANCE) return eggBlock();
   const clock = stage.items && clocksMade < ITEM_MAX && Math.random() < ITEM_CHANCE;
   if (clock) clocksMade++;
-  return { a: randomAnimal(), clock, special: null, shell: 0, vine: false };
+  const block = { a: randomAnimal(), clock, special: null, shell: 0, vine: false };
+  // 카멜레온이 판 위에서 모자라면 가끔 새로 나옴
+  if (stage.obstacles.chameleon && chameleonCount() < stage.obstacles.chameleon && Math.random() < CHAMELEON_CHANCE) block.cham = true;
+  return block;
 }
+
+// 판 위 카멜레온 수
+const chameleonCount = () => board.reduce((s, row) => s + row.filter((b) => isAnimal(b) && b.cham).length, 0);
 
 // 맞출 곳이 없을 때: 움직일 수 있는 블록끼리 섞기 (장애물과 알은 그대로)
 function shuffleBoard() {
@@ -1151,7 +1165,7 @@ function shuffleBoard() {
   }
 }
 
-function render(dropped = new Set(), grown = new Set(), flowed = new Set()) {
+function render(dropped = new Set(), grown = new Set(), flowed = new Set(), changed = new Set()) {
   const size = stage.size;
   boardEl.innerHTML = "";
   for (let r = 0; r < size; r++) {
@@ -1183,6 +1197,22 @@ function render(dropped = new Set(), grown = new Set(), flowed = new Set()) {
         cell.classList.add("moss");
         if (grown.has(key(r, c))) cell.classList.add("grow");
         cell.setAttribute("aria-label", "Moss");
+      } else if (block && block.ob === "totem") {
+        cell.classList.add("totem");
+        cell.style.setProperty("--tile", TILE_COLORS[block.a]);
+        const face = document.createElement("span");
+        face.className = "totem-face";
+        if (imageReady[block.a]) {
+          const img = document.createElement("img");
+          img.className = "char-img";
+          img.src = CHARACTER_IMAGES[block.a];
+          img.alt = ANIMALS[block.a];
+          face.appendChild(img);
+        } else {
+          face.textContent = ANIMALS[block.a];
+        }
+        cell.appendChild(face);
+        cell.setAttribute("aria-label", "Totem " + ANIMALS[block.a]);
       } else if (block && block.fog) {
         cell.classList.add("fog");
         const fog = document.createElement("span");
@@ -1222,6 +1252,14 @@ function render(dropped = new Set(), grown = new Set(), flowed = new Set()) {
           nut.className = "coconut-badge" + (block.fuse <= COCONUT_WARNING ? " danger" : "");
           nut.textContent = block.fuse;
           cell.appendChild(nut);
+        }
+        if (block.cham) {
+          cell.classList.add("cham");
+          if (changed.has(key(r, c))) cell.classList.add("cham-change");
+          const lizard = document.createElement("span");
+          lizard.className = "cham-badge";
+          lizard.textContent = "🦎";
+          cell.appendChild(lizard);
         }
         if (block.vine) {
           const vine = document.createElement("span");
@@ -1438,6 +1476,7 @@ function obstacleEffects(hits) {
   if (hits.some((h) => h.type === "shell")) sfx.crack();
   if (hits.some((h) => h.type === "moss" || h.type === "mud")) sfx.squish();
   if (hits.some((h) => h.type === "fog")) sfx.spread();
+  if (hits.some((h) => h.type === "totem")) sfx.rock();
 }
 
 // 이끼 번지기: 이번 이동에서 이끼를 하나도 못 없앴으면 옆 블록 하나가 이끼가 됨
@@ -1519,6 +1558,20 @@ async function resolveBoard(startClear = null, focus = null) {
         if (!isAnimal(b) || !b.fog) return;
         b.fog = false;
         hits.push({ r: nr, c: nc, type: "fog", gone: true });
+      });
+    });
+    // 토템: 바로 옆에서 같은 동물이 터지면 부서짐 (특수 블록이 생기는 칸 포함)
+    near.forEach((k) => {
+      const [r, c] = parseKey(k);
+      const a = kindOf(board[r][c]);
+      if (a === null) return;
+      [[0, 1], [1, 0], [0, -1], [-1, 0]].forEach(([dr, dc]) => {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nc < 0 || nr >= size || nc >= size) return;
+        const t = board[nr][nc];
+        if (!t || t.ob !== "totem" || t.a !== a || t.broken) return;
+        t.broken = true;
+        hits.push({ r: nr, c: nc, type: "totem", gone: true });
       });
     });
     // 블록이 터지는 칸의 진흙은 닦임 (특수 블록이 생기는 칸 포함)
@@ -1605,7 +1658,7 @@ async function resolveBoard(startClear = null, focus = null) {
     });
     // 다 부서진 바위, 이끼 칸은 비움
     hits.forEach((h) => {
-      if (h.gone && (h.type === "rock" || h.type === "moss")) board[h.r][h.c] = null;
+      if (h.gone && (h.type === "rock" || h.type === "moss" || h.type === "totem")) board[h.r][h.c] = null;
     });
     made.forEach((m) => {
       board[m.r][m.c] = m.block;
@@ -1755,6 +1808,12 @@ async function trySwap(a, b) {
     updateGoals();
   }
 
+  // 카멜레온: 다른 동물로 바뀜. 바뀌어서 맞춰지면 그대로 터짐
+  if (await changeChameleons()) {
+    await gatherEggs();
+    if (findMatches().size) await resolveBoard();
+  }
+
   if (await tickCoconuts()) return;
   if (checkEnd()) return;
 
@@ -1809,6 +1868,24 @@ async function monkeySteal(pairs) {
   await wait(650);
 }
 
+// 카멜레온: 판 위 카멜레온 블록이 지금과 다른 동물로 바뀜 (바뀐 게 있으면 true)
+async function changeChameleons() {
+  const changed = new Set();
+  board.forEach((row, r) => row.forEach((b, c) => {
+    if (!isAnimal(b) || !b.cham || b.special || stage.animals < 2) return;
+    let a;
+    do a = randomAnimal(); while (a === b.a);
+    b.a = a;
+    changed.add(key(r, c));
+  }));
+  if (!changed.size) return false;
+  render(new Set(), new Set(), new Set(), changed);
+  sfx.swap();
+  setStatus("The chameleons changed color! 🦎", "busy");
+  await wait(380);
+  return true;
+}
+
 // 코코넛 폭탄: 이동이 끝날 때마다 숫자가 1씩 줄고, 0이 되면 실패
 async function tickCoconuts() {
   let boom = null;
@@ -1838,6 +1915,7 @@ const STUCK_TEXT = {
   rock: "A rock! Match next to it or blast it",
   moss: "Moss! Match next to it to clear it",
   fog: "Foggy! Match next to it to clear the fog",
+  totem: "A totem! Match its animal right next to it",
 };
 
 function stuckFeedback(pos) {
@@ -2067,6 +2145,8 @@ const OB_INTRO = {
   river: "New trick! 🌊 River — the row slides right each move",
   fog: "New trick! 🌫️ Fog — match next to ? to clear it",
   monkey: "New trick! 🐒 Monkey Thief — swaps blocks every 4 moves",
+  totem: "New trick! 🗿 Totem — match its animal next to it",
+  chameleon: "New trick! 🦎 Chameleon — changes animal every move",
 };
 
 function stageIntro(prev) {

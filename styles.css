@@ -684,8 +684,60 @@ img {
 
 .goal.info { color: #6d4c41; }
 
+/* 토템: 동물이 새겨진 나무 기둥 (고정 칸). 옆에서 같은 동물이 터지면 부서짐 */
+.cell.totem {
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 3px, transparent 3px 9px),
+    linear-gradient(90deg, #6d3b17, #a0522d 30%, #c27a45 50%, #a0522d 70%, #6d3b17);
+  box-shadow: inset 0 0 0 3px #4e2a10, inset 0 -4px 0 rgba(0, 0, 0, 0.3), 0 2px 2px rgba(0, 0, 0, 0.3);
+  cursor: not-allowed;
+}
+
+.totem-face {
+  position: absolute;
+  inset: 16%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 30%;
+  background: var(--tile, #ffe0b2);
+  box-shadow: inset 0 0 0 2px #4e2a10;
+  font-size: 0.72em;
+  pointer-events: none;
+}
+
+.totem-face .char-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* 카멜레온: 이동마다 다른 동물로 바뀌는 블록 */
+.cell.cham {
+  box-shadow: inset 0 0 0 3px #43a047, inset 0 -4px 0 rgba(0, 0, 0, 0.14), 0 2px 2px rgba(0, 0, 0, 0.25);
+}
+
+.cham-badge {
+  position: absolute;
+  z-index: 2;
+  left: -3px;
+  bottom: -4px;
+  font-size: 0.5em;
+  pointer-events: none;
+}
+
+.cell.cham-change {
+  animation: cham-change 0.4s ease-out;
+}
+
+@keyframes cham-change {
+  0% { filter: hue-rotate(0deg) saturate(2); transform: scale(0.85); }
+  60% { filter: hue-rotate(180deg) saturate(2); transform: scale(1.1); }
+  100% { filter: none; transform: scale(1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ob.fog, .cell.monkey { animation: none; }
+  .ob.fog, .cell.monkey, .cell.cham-change { animation: none; }
 }
 
 /* 바위 */
@@ -810,6 +862,10 @@ img {
 .mini.ob-fog   { background: radial-gradient(ellipse 60% 40% at 35% 35%, #fff, transparent 70%), linear-gradient(160deg, #eceff1, #90a4ae); border: 2px solid #78909c; }
 .mini.ob-monkey { background: #d7ccc8; border: 2px solid #8d6e63; }
 .mini.ob-monkey::after { content: "🐒"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.mini.ob-totem { background: linear-gradient(90deg, #6d3b17, #c27a45 50%, #6d3b17); border: 2px solid #4e2a10; }
+.mini.ob-totem::after { content: "🐶"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; }
+.mini.ob-chameleon { background: #ffe0b2; border: 2px solid #43a047; }
+.mini.ob-chameleon::after { content: "🦎"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; }
 .mini.sq       { background: conic-gradient(#fbd3e0 0 25%, #f3d9b1 0 50%, #fbd3e0 0 75%, #f3d9b1 0); }
 
 /* ===== 효과 ===== */
