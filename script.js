@@ -1,5 +1,5 @@
 // ===== 스테이지 설정 (여기 숫자만 바꿔서 전체 난이도 조절) =====
-const MAX_STAGE = 180;         // 화요일마다 20스테이지씩 늘어남 (EXPANSION.md 참고)
+const MAX_STAGE = 200;         // 화요일마다 20스테이지씩 늘어남 (EXPANSION.md 참고)
 const ANIMALS = ["🐶", "🐱", "🐰", "🐻", "🐼", "🦊", "🐸"];
 const POINT_PER_BLOCK = 10;     // 블록 1개당 점수
 
@@ -106,8 +106,12 @@ const OBSTACLE_RULES = {
   // - chameleon 카멜레온: 이동이 끝날 때마다 다른 동물로 바뀌는 블록 (개수 = 판 위 카멜레온 수, 부술 필요 없음)
   totem:   { start: 161, base: 2, every: 3, max: 6, name: "Totem" },
   chameleon: { start: 171, base: 2, every: 5, max: 4, name: "Chameleon", goal: false },
+  // - turtle  거북 등껍질: 등껍질을 쓴 블록. 첫 매치에 등껍질만 벗겨지고, 두 번째 매치에 블록이 사라짐 (바꾸기는 가능)
+  // - boss    화산 보스: 판 가운데 2x2 고정 칸. 옆에서 매치가 터지면 체력 1, 폭발에 맞으면 체력 BOSS_BLAST_DAMAGE만큼 줄어듦 (개수 = 보스 체력)
+  turtle:  { start: 181, base: 3, every: 3, max: 7, name: "Turtle Shell" },
+  boss:    { start: 191, base: 8, every: 1, max: 20, name: "Volcano Boss" },
 };
-const OB_TYPES = ["shell", "vine", "rock", "moss", "mud", "coconut", "egg", "river", "fog", "monkey", "totem", "chameleon"];
+const OB_TYPES = ["shell", "vine", "rock", "moss", "mud", "coconut", "egg", "river", "fog", "monkey", "totem", "chameleon", "turtle", "boss"];
 const SHELL_LAYERS_EVERY = 20;  // 껍질 최대 겹 수: 5~24스테이지 1겹, 25~44 2겹, 45~ 3겹
 const ROCK_HP = 2;
 const MOSS_MAX = 12;            // 이끼가 이 개수 이상이면 더 안 번짐
@@ -118,6 +122,8 @@ const EGG_ON_BOARD = 2;         // 판 위에 한 번에 있을 수 있는 알 �
 const EGG_CHANCE = 0.12;        // 새 블록이 알이 될 확률 (아직 모을 알이 남았을 때)
 const MONKEY_EVERY = 4;         // 원숭이가 이 이동 수마다 블록을 바꿈
 const CHAMELEON_CHANCE = 0.1;   // 카멜레온이 모자랄 때 새 블록이 카멜레온이 될 확률
+const TURTLE_SHELL = 2;         // 거북 블록: 2 = 등껍질 있음, 1 = 등껍질 벗겨짐 (한 번 더 맞추면 사라짐)
+const BOSS_BLAST_DAMAGE = 3;    // 화산 보스가 특수 블록 폭발에 맞을 때 줄어드는 체력
 
 // ===== 소리 / 효과 설정 =====
 // 1) 소리 크기: 슬라이더 처음 위치 (0~100). 음악과 효과음을 따로 조절
@@ -143,6 +149,8 @@ let stage = null;       // 지금 스테이지 정보 (getStage 결과)
 //   동물 블록 { a: 동물 번호, clock, special, shell: 껍질 겹 수, vine: 덩굴 }
 //   막힌 칸   { ob: "rock", hp } / { ob: "moss" } / { ob: "totem", a: 동물 번호 }
 //   카멜레온   동물 블록 + cham: true
+//   거북       동물 블록 + turtle: 2(등껍질) / 1(벗겨짐)
+//   화산 보스  { ob: "boss", part: "tl" | "tr" | "bl" | "br" } 네 칸 (체력은 bossHp에 따로)
 let board = [];
 let holes = [];         // holes[row][col] = true면 판에 없는 칸 (판 모양)
 let mud = [];           // mud[row][col] = true면 진흙 웅덩이 (블록이 움직여도 칸에 남음)
@@ -150,6 +158,7 @@ let river = [];         // 강물이 흐르는 줄 번호들
 let eggsSpawned = 0;    // 이번 스테이지에 나온 알 개수
 let eggsCollected = 0;  // 모은 알 개수
 let monkeyMoves = 0;    // 원숭이 도둑: 이번 스테이지에서 한 이동 수
+let bossHp = 0;         // 화산 보스 남은 체력 (0이면 보스 없음 또는 쓰러뜨림)
 let score = 0;
 let moves = 0;
 let timeLeft = 0;       // 남은 시간(ms)
@@ -198,7 +207,7 @@ const gameEl = document.querySelector(".game");
 // 동물별 파티클 색과 블록 바탕색 (ANIMALS 순서와 같음)
 const COLORS = ["#c8a27a", "#ffb74d", "#f8bbd0", "#8d6e63", "#90a4ae", "#ff7043", "#81c784"];
 const TILE_COLORS = ["#f3d9b1", "#ffd59e", "#fbd3e0", "#e0c2a2", "#dfe6ea", "#ffc4a3", "#cfe8b8"];
-const OB_COLORS = { shell: "#6aa84f", vine: "#4a7c2a", rock: "#8a8276", moss: "#7cb342", mud: "#8d5a2b", coconut: "#6d4c2f", egg: "#fff3c4", river: "#4fc3f7", fog: "#cfd8dc", monkey: "#a1887f", totem: "#a0522d", chameleon: "#66bb6a" };
+const OB_COLORS = { shell: "#6aa84f", vine: "#4a7c2a", rock: "#8a8276", moss: "#7cb342", mud: "#8d5a2b", coconut: "#6d4c2f", egg: "#fff3c4", river: "#4fc3f7", fog: "#cfd8dc", monkey: "#a1887f", totem: "#a0522d", chameleon: "#66bb6a", turtle: "#8d6e3a", boss: "#e65100" };
 
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 const randomAnimal = () => Math.floor(Math.random() * stage.animals);
@@ -938,20 +947,23 @@ function setStatus(text, type) {
 
 // 남은 장애물 개수
 function countObstacles() {
-  const count = { shell: 0, vine: 0, rock: 0, moss: 0, mud: 0, coconut: 0, river: 0, fog: 0, monkey: 0, totem: 0, chameleon: 0 };
+  const count = { shell: 0, vine: 0, rock: 0, moss: 0, mud: 0, coconut: 0, river: 0, fog: 0, monkey: 0, totem: 0, chameleon: 0, turtle: 0, boss: 0 };
   // 알은 판 위 개수가 아니라 "아직 못 모은 알" 수
   count.egg = Math.max(0, (stage.obstacles.egg || 0) - eggsCollected);
   board.forEach((row, r) => row.forEach((b, c) => {
     if (mud[r] && mud[r][c]) count.mud++;
     if (!b) return;
-    if (b.ob) count[b.ob]++;
-    else {
+    if (b.ob) {
+      if (b.ob !== "boss") count[b.ob]++;                   // 보스는 칸 수가 아니라 체력으로 셈
+    } else {
       if (b.shell) count.shell++;
       if (b.vine) count.vine++;
       if (b.fuse) count.coconut++;
       if (b.fog) count.fog++;
+      if (b.turtle) count.turtle++;
     }
   }));
+  count.boss = bossHp;
   return count;
 }
 
@@ -1073,12 +1085,15 @@ function placeObstacles() {
     [spots[i], spots[j]] = [spots[j], spots[i]];
   }
   const plan = stage.obstacles;
+  bossHp = 0;
+  if (plan.boss) placeBoss(plan.boss, spots);
   river = [];
   eggsSpawned = 0;
   eggsCollected = 0;
   monkeyMoves = 0;
   OB_TYPES.forEach((t) => {
     if (t === "monkey") return;                               // 원숭이는 판에 놓지 않음
+    if (t === "boss") return;                                 // 보스는 아래 placeBoss에서 먼저 놓음
     if (t === "river") {
       river = pickRiverRows(plan.river || 0);
       return;
@@ -1103,9 +1118,32 @@ function placeObstacles() {
       else if (t === "fog") board[r][c].fog = true;
       else if (t === "totem") board[r][c] = { ob: "totem", a: randomAnimal() };
       else if (t === "chameleon") board[r][c].cham = true;
+      else if (t === "turtle") board[r][c].turtle = TURTLE_SHELL;
       else board[r][c].fuse = COCONUT_FUSE;
     }
   });
+}
+
+// 화산 보스: 판 가운데에 가장 가까운 2x2 칸(구멍 없음)에 놓고, 그 칸들은 다른 장애물 자리에서 뺌
+function placeBoss(hp, spots) {
+  const size = stage.size;
+  const mid = (size - 2) / 2;
+  let best = null;
+  for (let r = 0; r < size - 1; r++) {
+    for (let c = 0; c < size - 1; c++) {
+      if (isHole(r, c) || isHole(r, c + 1) || isHole(r + 1, c) || isHole(r + 1, c + 1)) continue;
+      const d = Math.abs(r - mid) + Math.abs(c - mid);
+      if (!best || d < best.d) best = { r, c, d };
+    }
+  }
+  if (!best) return;
+  [["tl", 0, 0], ["tr", 0, 1], ["bl", 1, 0], ["br", 1, 1]].forEach(([part, dr, dc]) => {
+    const r = best.r + dr, c = best.c + dc;
+    board[r][c] = { ob: "boss", part };
+    const i = spots.findIndex((p) => p.r === r && p.c === c);
+    if (i >= 0) spots.splice(i, 1);
+  });
+  bossHp = hp;
 }
 
 // 강물 줄 고르기: 판 너비의 절반 이상이 칸인 줄 중에서 무작위
@@ -1213,6 +1251,16 @@ function render(dropped = new Set(), grown = new Set(), flowed = new Set(), chan
         }
         cell.appendChild(face);
         cell.setAttribute("aria-label", "Totem " + ANIMALS[block.a]);
+      } else if (block && block.ob === "boss") {
+        cell.classList.add("boss", "boss-" + block.part);
+        cell.setAttribute("aria-label", "Volcano Boss");
+        if (block.part === "tl") {
+          // 2x2 칸에 걸쳐 큰 화산 + 체력 표시
+          const face = document.createElement("span");
+          face.className = "boss-face";
+          face.innerHTML = `<span class="boss-emoji">🌋</span><span class="boss-hp">❤ ${bossHp}</span>`;
+          cell.appendChild(face);
+        }
       } else if (block && block.fog) {
         cell.classList.add("fog");
         const fog = document.createElement("span");
@@ -1260,6 +1308,18 @@ function render(dropped = new Set(), grown = new Set(), flowed = new Set(), chan
           lizard.className = "cham-badge";
           lizard.textContent = "🦎";
           cell.appendChild(lizard);
+        }
+        if (block.turtle) {
+          cell.classList.add(block.turtle >= TURTLE_SHELL ? "turtle" : "turtle-bare");
+          if (block.turtle >= TURTLE_SHELL) {
+            const shell = document.createElement("span");
+            shell.className = "ob turtle";
+            cell.appendChild(shell);
+          }
+          const badge = document.createElement("span");
+          badge.className = "turtle-badge";
+          badge.textContent = "🐢";
+          cell.appendChild(badge);
         }
         if (block.vine) {
           const vine = document.createElement("span");
@@ -1463,6 +1523,8 @@ function hitObstacle(r, c, blast, hits) {
   } else if (b.ob === "moss") {
     hits.push({ r, c, type: "moss", gone: true });
     mossBroken = true;
+  } else if (b.ob === "boss") {
+    hits.push({ r, c, type: "boss", blast });                // 체력은 resolveBoard에서 한 번에 깎음
   } else if (b.shell) {
     b.shell--;
     hits.push({ r, c, type: "shell", gone: b.shell === 0 });
@@ -1477,6 +1539,11 @@ function obstacleEffects(hits) {
   if (hits.some((h) => h.type === "moss" || h.type === "mud")) sfx.squish();
   if (hits.some((h) => h.type === "fog")) sfx.spread();
   if (hits.some((h) => h.type === "totem")) sfx.rock();
+  if (hits.some((h) => h.type === "turtle")) sfx.crack();
+  if (hits.some((h) => h.type === "boss")) {
+    sfx.rock();
+    shakeScreen(hits.some((h) => h.type === "boss" && h.gone));
+  }
 }
 
 // 이끼 번지기: 이번 이동에서 이끼를 하나도 못 없앴으면 옆 블록 하나가 이끼가 됨
@@ -1492,7 +1559,7 @@ function spreadMoss() {
         const nr = r + dr, nc = c + dc;
         if (nr < 0 || nc < 0 || nr >= size || nc >= size) return;
         const b = board[nr][nc];
-        if (isAnimal(b) && !b.special && !b.shell && !b.fuse && !b.egg && !b.fog) targets.push({ r: nr, c: nc });
+        if (isAnimal(b) && !b.special && !b.shell && !b.fuse && !b.egg && !b.fog && !b.turtle) targets.push({ r: nr, c: nc });
       });
     }
   }
@@ -1532,6 +1599,24 @@ async function resolveBoard(startClear = null, focus = null) {
         hitDone.add(k);
         hitObstacle(r, c, true, hits);
       }
+    });
+    // 거북: 등껍질이 있으면 이번엔 등껍질만 벗겨지고 블록은 남음, 벗겨진 거북은 그대로 사라짐
+    [...clear].forEach((k) => {
+      const [r, c] = parseKey(k);
+      const b = board[r][c];
+      if (!b.turtle) return;
+      if (b.turtle >= TURTLE_SHELL) {
+        b.turtle = 1;
+        clear.delete(k);
+        hits.push({ r, c, type: "turtle", gone: false });
+      } else {
+        hits.push({ r, c, type: "turtle", gone: true });
+      }
+    });
+    // 특수 블록이 생기는 칸에서 등껍질만 벗겨진 거북은 특수 블록이 되어도 거북으로 남음
+    made.forEach((m) => {
+      const b = board[m.r][m.c];
+      if (isAnimal(b) && b.turtle && !clear.has(key(m.r, m.c))) m.block.turtle = b.turtle;
     });
     made.forEach((m) => clear.delete(key(m.r, m.c))); // 특수 블록이 생기는 칸은 남김
     // 지워지는 칸 바로 옆(상하좌우)의 장애물도 한 번씩 맞음
@@ -1574,6 +1659,22 @@ async function resolveBoard(startClear = null, focus = null) {
         hits.push({ r: nr, c: nc, type: "totem", gone: true });
       });
     });
+    // 화산 보스: 이번 터짐에서 한 번만 체력이 깎임 (폭발에 맞으면 더 많이)
+    const bossHits = hits.filter((h) => h.type === "boss");
+    if (bossHits.length) {
+      const dmg = bossHits.some((h) => h.blast) ? BOSS_BLAST_DAMAGE : 1;
+      bossHp = Math.max(0, bossHp - dmg);
+      const rest = hits.filter((h) => h.type !== "boss");
+      hits.length = 0;
+      hits.push(...rest, { r: bossHits[0].r, c: bossHits[0].c, type: "boss", gone: bossHp === 0, dmg });
+      const face = boardEl.querySelector(".boss-hp");
+      if (face) face.textContent = "❤ " + bossHp;
+      const tl = boardEl.querySelector(".cell.boss-tl");
+      if (tl) {
+        const { x, y, w } = cellCenter(+tl.dataset.r, +tl.dataset.c);
+        floatScore(x + w / 2, y + w / 2 - 20, bossHp === 0 ? "Boss down! 🌋" : `-${dmg} ❤`, "special");
+      }
+    }
     // 블록이 터지는 칸의 진흙은 닦임 (특수 블록이 생기는 칸 포함)
     near.forEach((k) => {
       const [r, c] = parseKey(k);
@@ -1660,6 +1761,12 @@ async function resolveBoard(startClear = null, focus = null) {
     hits.forEach((h) => {
       if (h.gone && (h.type === "rock" || h.type === "moss" || h.type === "totem")) board[h.r][h.c] = null;
     });
+    // 쓰러진 화산 보스는 네 칸 모두 비움
+    if (hits.some((h) => h.type === "boss" && h.gone)) {
+      board.forEach((row, r) => row.forEach((b, c) => {
+        if (b && b.ob === "boss") board[r][c] = null;
+      }));
+    }
     made.forEach((m) => {
       board[m.r][m.c] = m.block;
     });
@@ -1916,6 +2023,7 @@ const STUCK_TEXT = {
   moss: "Moss! Match next to it to clear it",
   fog: "Foggy! Match next to it to clear the fog",
   totem: "A totem! Match its animal right next to it",
+  boss: "The Volcano Boss! Match next to it or blast it",
 };
 
 function stuckFeedback(pos) {
@@ -2147,6 +2255,8 @@ const OB_INTRO = {
   monkey: "New trick! 🐒 Monkey Thief — swaps blocks every 4 moves",
   totem: "New trick! 🗿 Totem — match its animal next to it",
   chameleon: "New trick! 🦎 Chameleon — changes animal every move",
+  turtle: "New trick! 🐢 Turtle Shell — match it twice to clear",
+  boss: "New trick! 🌋 Volcano Boss — match next to it to beat it",
 };
 
 function stageIntro(prev) {

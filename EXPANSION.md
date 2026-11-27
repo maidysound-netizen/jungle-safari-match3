@@ -10,7 +10,7 @@ Earlier tricks keep appearing in later stages, so difficulty keeps stacking.
 | 2 | 2026-11-03 | 121–140 | 121 Lost Egg · 131 River Current | done |
 | 3 | 2026-11-10 | 141–160 | 141 Fog · 151 Monkey Thief | done |
 | 4 | 2026-11-17 | 161–180 | 161 Totem · 171 Chameleon | done |
-| 5 | 2026-11-24 | 181–200 | 181 Turtle Shell · 191 Volcano Boss | pending |
+| 5 | 2026-11-24 | 181–200 | 181 Turtle Shell · 191 Volcano Boss | done |
 
 After run 5 there are no more runs.
 
